@@ -48,8 +48,8 @@ module.exports = async (req, res) => {
         }
     rows.sort((x, y) => new Date(y.date) - new Date(x.date));
     const hasMin = ix("MIN") >= 0;
-    const played = hasMin ? rows.filter((r) => r.min > 0) : rows;
-    const games = played.slice(0, 10);
+    let played = hasMin ? rows.filter((r) => r.min > 0) : rows;
+    let games = played.slice(0, 10);
 
     // 4) next game
     const sc = await j(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/${team.id}/schedule`);
@@ -57,6 +57,37 @@ module.exports = async (req, res) => {
       const c = e.competitions && e.competitions[0];
       return (c && c.status && c.status.type && c.status.type.state === "pre") || new Date(e.date) > new Date();
     });
+
+    // Backup: if the game log came back empty, rebuild it from recent team box scores
+    let debug = null;
+    if (!games.length) {
+      const done = (sc.events || [])
+        .filter((e) => e.competitions && e.competitions[0].status.type.state === "post")
+        .sort((x, y) => new Date(y.date) - new Date(x.date)).slice(0, 14);
+      const sums = await Promise.all(done.map((e) =>
+        j(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/summary?event=${e.id}`).then((sm) => ({ e, sm })).catch(() => null)));
+      const rows2 = [];
+      for (const x of sums) {
+        if (!x) continue;
+        const { e, sm } = x;
+        for (const t of (sm.boxscore && sm.boxscore.players) || []) {
+          const st = t.statistics && t.statistics[0];
+          if (!st) continue;
+          const lab = st.labels || [];
+          const at = (st.athletes || []).find((z) => String(z.athlete && z.athlete.id) === String(id));
+          if (!at || !at.stats || !at.stats.length) continue;
+          const gi = (k) => (lab.indexOf(k) < 0 ? 0 : parseFloat(at.stats[lab.indexOf(k)]) || 0);
+          const comp = e.competitions[0];
+          const opp = comp.competitors.find((c) => String(c.team.id) !== String(team.id));
+          const me = comp.competitors.find((c) => String(c.team.id) === String(team.id));
+          const tp = String(at.stats[lab.indexOf("3PT")] || "0-0").split("-")[0];
+          rows2.push({ date: e.date, opp: opp.team.abbreviation, home: me.homeAway === "home", min: gi("MIN"), pts: gi("PTS"), reb: gi("REB"), ast: gi("AST"), tpm: +tp || 0 });
+        }
+      }
+      played = rows2.filter((r) => r.min > 0);
+      games = played.slice(0, 10);
+      if (!games.length) debug = { gamelogKeys: Object.keys(gl), labels: L.slice(0, 20), seasonTypes: (gl.seasonTypes || []).length, eventCount: Object.keys(gl.events || {}).length, teamGamesChecked: done.length, boxscoresLoaded: sums.filter(Boolean).length };
+    }
     let nextGame = null, oppDef = null, vsOpp = [];
     if (next) {
       const comp = next.competitions[0];
@@ -112,7 +143,7 @@ module.exports = async (req, res) => {
     res.setHeader("Cache-Control", "s-maxage=300, stale-while-revalidate=600");
     res.json({
       player: { id, name: a.displayName, pos: a.position && a.position.abbreviation, team: team.displayName, teamAbbr: team.abbreviation },
-      games, nextGame, oppDef, vsOpp, lines, oddsNote,
+      games, nextGame, oppDef, vsOpp, lines, oddsNote, debug,
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
