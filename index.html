@@ -30,6 +30,7 @@ label{font-size:12px;color:var(--mu)}label input{margin-top:3px;padding:7px}
 .vd{margin-left:auto;font:700 20px "Barlow Condensed",sans-serif;padding:4px 12px;border:2px solid currentColor;border-radius:6px;align-self:center}
 .meter{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--un),var(--ln) 50%,var(--ov));position:relative;margin:8px 0}
 .meter i{position:absolute;top:-4px;width:4px;height:16px;background:var(--tx);border-radius:2px}
+.lb{display:flex;gap:4px;margin-top:4px}.lb span{flex:1;text-align:center;font-size:10px;line-height:1.2;color:var(--mu)}
 .err{color:var(--un)}
 .foot{color:var(--mu);font-size:12.5px;margin-top:20px;border-top:1px solid var(--ln);padding-top:12px}
 </style></head>
@@ -48,7 +49,7 @@ let D=null,S={};
 function mf(){const d=D.oppDef;return d?1+(d.pointsAllowed-d.leagueAvg)/d.leagueAvg*.6:1}
 function vals(key){return D.games.map(g=>key=="pra"?g.pts+g.reb+g.ast:g[key]).reverse()} // oldest -> newest
 function calc(m){
- const key=m[2],v=vals(key),n=v.length;if(!n)return"";
+ const key=m[2],v=vals(key),n=v.length;if(!n)return`<span class="mu">No game log found for this player.${D.debug?" Debug: "+JSON.stringify(D.debug):""}</span>`;
  const s=S[m[0]],L=parseFloat(s.line);if(!isFinite(L))return`<span class="mu">Enter a line.</span>`;
  const avg=v.reduce((a,b)=>a+b,0)/n,l5=v.slice(-5),a5=l5.reduce((a,b)=>a+b,0)/l5.length;
  const mean=(avg*.6+a5*.4)*mf();
@@ -62,9 +63,11 @@ function calc(m){
  <div class="st"><b>${(po*100).toFixed(0)}%</b><span>chance over</span></div>
  <div class="vd ${e>=2?c:"p"}">${e>=5?side+" lean":e>=2?side+" slight":"PASS"}${e>=2?" +"+e.toFixed(1)+"%":""}</div>`}
 function bars(m){
- const v=vals(m[2]),L=parseFloat(S[m[0]].line),mx=Math.max(...v,isFinite(L)?L:0,1);
- return`<div class="bars">${v.map((x,i)=>{const g=D.games[v.length-1-i];return`<i class="${x>L?"bo":"bu"}" style="height:${x/mx*100}%" title="${g.date.slice(0,10)} ${g.home?"vs":"@"} ${g.opp}: ${x}"><b>${x}</b></i>`}).join("")}</div>
- <div class="mu">Oldest to newest. Green = cleared the line.</div>`}
+ const v=vals(m[2]),L=parseFloat(S[m[0]].line),mx=Math.max(...v,isFinite(L)?L:0,1),gs=[...D.games].reverse();
+ if(!v.length)return"";
+ return`<div class="bars">${v.map((x,i)=>`<i class="${x>L?"bo":"bu"}" style="height:${x/mx*100}%"><b>${x}</b></i>`).join("")}</div>
+ <div class="lb">${gs.map(g=>{const d=new Date(g.date);return`<span>${g.home?"":"@"}${g.opp}<br>${d.getMonth()+1}/${d.getDate()}</span>`}).join("")}</div>
+ <div class="mu">Oldest to newest. Green = cleared the line, red = missed.</div>`}
 function card(m){const s=S[m[0]];return`<div class="c" data-k="${m[0]}"><div class="h"><span>${m[1]}</span><span class="mu">${D.lines[m[0]]?"Line from "+D.lines[m[0]].book:"Your line"}</span></div>
  <div class="fs"><label>Line<input data-f="line" value="${s.line}" inputmode="decimal"></label><label>Over odds<input data-f="o" value="${s.o}" inputmode="numeric"></label><label>Under odds<input data-f="u" value="${s.u}" inputmode="numeric"></label></div>
  <div class="b">${bars(m)}</div><div class="row r">${calc(m)}</div></div>`}
