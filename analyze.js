@@ -29,7 +29,7 @@ module.exports = async (req, res) => {
 
     // 3) game log -> last 10 games played
     const gl = await j(`https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba/athletes/${id}/gamelog`);
-    const L = gl.names || gl.labels || [];
+    const L = gl.labels || gl.names || [];
     const ix = (n) => L.indexOf(n);
     const rows = [];
     const seen = new Set();
@@ -47,7 +47,8 @@ module.exports = async (req, res) => {
           });
         }
     rows.sort((x, y) => new Date(y.date) - new Date(x.date));
-    const played = rows.filter((r) => r.min > 0);
+    const hasMin = ix("MIN") >= 0;
+    const played = hasMin ? rows.filter((r) => r.min > 0) : rows;
     const games = played.slice(0, 10);
 
     // 4) next game
