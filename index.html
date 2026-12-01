@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PropLab NBA</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f1f3f6;--card:#fff;--tx:#0f1b2d;--mu:#5b677a;--ln:#dde2ea;--in:#eef1f5;--ov:#0f8f7e;--un:#d23c44;--ac:#c8782a}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0b1422;--card:#122036;--tx:#eaf0f8;--mu:#8fa0b8;--ln:#22344f;--in:#0b1422;--ov:#2dd4bf;--un:#ff6b73;--ac:#e8a053}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:400 15px/1.45 Barlow,system-ui,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+main{max-width:880px;margin:0 auto;padding:20px 16px 48px}
+h1{font:700 40px/1 "Barlow Condensed",sans-serif;margin:0 0 14px}h1 span{color:var(--ac)}
+form{display:flex;gap:8px;margin-bottom:16px}
+input{width:100%;padding:10px;border:1px solid var(--ln);background:var(--card);color:var(--tx);border-radius:8px;font:500 16px Barlow,sans-serif}
+button{padding:10px 18px;border:0;border-radius:8px;background:var(--tx);color:var(--bg);font:600 16px Barlow,sans-serif;cursor:pointer}
+input:focus-visible,button:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.c{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:14px;margin-bottom:10px}
+.nm{font:700 30px/1.1 "Barlow Condensed",sans-serif}
+.mu{color:var(--mu);font-size:13px}
+.row{display:flex;gap:20px;flex-wrap:wrap;margin-top:8px}
+.st b{display:block;font:700 24px/1 "Barlow Condensed",sans-serif}.st span{font-size:12px;color:var(--mu)}
+.h{font:700 22px "Barlow Condensed",sans-serif;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.fs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+label{font-size:12px;color:var(--mu)}label input{margin-top:3px;padding:7px}
+.bars{display:flex;align-items:flex-end;gap:4px;height:76px;position:relative;margin:10px 0 4px;border-bottom:1px solid var(--ln)}
+.bars i{flex:1;border-radius:3px 3px 0 0;min-height:2px;position:relative}
+.bars i b{position:absolute;top:-15px;width:100%;text-align:center;font:600 11px Barlow,sans-serif;color:var(--mu)}
+.o{color:var(--ov)}.u{color:var(--un)}.p{color:var(--mu)}
+.bo{background:var(--ov)}.bu{background:var(--un)}
+.vd{margin-left:auto;font:700 20px "Barlow Condensed",sans-serif;padding:4px 12px;border:2px solid currentColor;border-radius:6px;align-self:center}
+.meter{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--un),var(--ln) 50%,var(--ov));position:relative;margin:8px 0}
+.meter i{position:absolute;top:-4px;width:4px;height:16px;background:var(--tx);border-radius:2px}
+.err{color:var(--un)}
+.foot{color:var(--mu);font-size:12.5px;margin-top:20px;border-top:1px solid var(--ln);padding-top:12px}
+</style></head>
+<body><main>
+<h1>Prop<span>Lab</span> NBA</h1>
+<form id="f"><input id="q" placeholder="Type a player, e.g. Jalen Brunson" autocomplete="off" aria-label="Player name"><button>Analyze</button></form>
+<div id="out"></div>
+<p class="foot">Research tool, not a sportsbook. Model: last-10 and last-5 averages, adjusted for how many points the opponent allows, vs your line. Probabilities are estimates, not guarantees. For 21+ only. Play responsibly.</p>
+</main>
+<script>
+const MK=[["PTS","Points","pts"],["REB","Rebounds","reb"],["AST","Assists","ast"],["PRA","Pts + Reb + Ast","pra"],["3PM","3-pointers made","tpm"]];
+const cdf=z=>{const t=1/(1+.2316419*Math.abs(z)),d=.3989423*Math.exp(-z*z/2),q=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-q:q};
+const imp=o=>o<0?-o/(-o+100):100/(o+100);
+const $=id=>document.getElementById(id);
+let D=null,S={};
+function mf(){const d=D.oppDef;return d?1+(d.pointsAllowed-d.leagueAvg)/d.leagueAvg*.6:1}
+function vals(key){return D.games.map(g=>key=="pra"?g.pts+g.reb+g.ast:g[key]).reverse()} // oldest -> newest
+function calc(m){
+ const key=m[2],v=vals(key),n=v.length;if(!n)return"";
+ const s=S[m[0]],L=parseFloat(s.line);if(!isFinite(L))return`<span class="mu">Enter a line.</span>`;
+ const avg=v.reduce((a,b)=>a+b,0)/n,l5=v.slice(-5),a5=l5.reduce((a,b)=>a+b,0)/l5.length;
+ const mean=(avg*.6+a5*.4)*mf();
+ const sd=Math.max(n>2?Math.sqrt(v.reduce((a,b)=>a+(b-avg)**2,0)/(n-1)):0,.15*mean,.5);
+ const po=1-cdf((L-mean)/sd),hit=v.filter(x=>x>L).length,hit5=l5.filter(x=>x>L).length;
+ const o=parseFloat(s.o)||-110,u=parseFloat(s.u)||-110,eo=po-imp(o),eu=1-po-imp(u);
+ const side=eo>=eu?"OVER":"UNDER",e=Math.max(eo,eu)*100,c=side=="OVER"?"o":"u";
+ return`<div class="st"><b>${hit}/${n}</b><span>L10 over ${L}</span></div>
+ <div class="st"><b>${hit5}/${l5.length}</b><span>L5 over</span></div>
+ <div class="st"><b>${mean.toFixed(1)}</b><span>projection</span></div>
+ <div class="st"><b>${(po*100).toFixed(0)}%</b><span>chance over</span></div>
+ <div class="vd ${e>=2?c:"p"}">${e>=5?side+" lean":e>=2?side+" slight":"PASS"}${e>=2?" +"+e.toFixed(1)+"%":""}</div>`}
+function bars(m){
+ const v=vals(m[2]),L=parseFloat(S[m[0]].line),mx=Math.max(...v,isFinite(L)?L:0,1);
+ return`<div class="bars">${v.map((x,i)=>{const g=D.games[v.length-1-i];return`<i class="${x>L?"bo":"bu"}" style="height:${x/mx*100}%" title="${g.date.slice(0,10)} ${g.home?"vs":"@"} ${g.opp}: ${x}"><b>${x}</b></i>`}).join("")}</div>
+ <div class="mu">Oldest to newest. Green = cleared the line.</div>`}
+function card(m){const s=S[m[0]];return`<div class="c" data-k="${m[0]}"><div class="h"><span>${m[1]}</span><span class="mu">${D.lines[m[0]]?"Line from "+D.lines[m[0]].book:"Your line"}</span></div>
+ <div class="fs"><label>Line<input data-f="line" value="${s.line}" inputmode="decimal"></label><label>Over odds<input data-f="o" value="${s.o}" inputmode="numeric"></label><label>Under odds<input data-f="u" value="${s.u}" inputmode="numeric"></label></div>
+ <div class="b">${bars(m)}</div><div class="row r">${calc(m)}</div></div>`}
+function render(){
+ const g=D.nextGame,d=D.oppDef,p=D.player;
+ const rating=d?Math.max(0,Math.min(100,Math.round(50+(d.pointsAllowed-d.leagueAvg)*3.5))):null;
+ const lab=rating==null?"":rating>=60?"Soft matchup":rating<=40?"Tough matchup":"Neutral matchup";
+ const vs=D.vsOpp.length?`Last ${D.vsOpp.length} vs ${g.oppAbbr}: ${(D.vsOpp.reduce((a,r)=>a+r.pts,0)/D.vsOpp.length).toFixed(1)} pts, ${(D.vsOpp.reduce((a,r)=>a+r.reb,0)/D.vsOpp.length).toFixed(1)} reb, ${(D.vsOpp.reduce((a,r)=>a+r.ast,0)/D.vsOpp.length).toFixed(1)} ast`:"No recent games vs this opponent in his log.";
+ $("out").innerHTML=`<div class="c"><div class="nm">${p.name}</div><div class="mu">${p.pos||""} · ${p.team}</div>
+ ${g?`<div class="row"><div class="st"><b>${g.home?"vs":"@"} ${g.oppAbbr}</b><span>${new Date(g.date).toLocaleString([], {weekday:"short",month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}</span></div>
+ ${d?`<div class="st"><b>${d.pointsAllowed}</b><span>${g.oppAbbr} pts allowed, L${d.games}</span></div><div class="st"><b>${(d.pointsScored+d.pointsAllowed).toFixed(0)}</b><span>avg total, L${d.games}</span></div>`:""}</div>
+ ${d?`<div class="meter"><i style="left:calc(${rating}% - 2px)"></i></div><div><b>${lab}</b> <span class="mu">(${rating}/100, league avg ~${d.leagueAvg} allowed)</span></div>`:""}
+ <div class="mu" style="margin-top:6px">${vs}</div>`:`<div class="mu">No upcoming game found.</div>`}
+ ${D.oddsNote?`<div class="mu" style="margin-top:6px">${D.oddsNote}</div>`:""}</div>`+MK.map(card).join("");
+}
+$("out").addEventListener("input",e=>{const c=e.target.closest(".c[data-k]");if(!c)return;const m=MK.find(x=>x[0]==c.dataset.k);S[m[0]][e.target.dataset.f]=e.target.value;c.querySelector(".b").innerHTML=bars(m);c.querySelector(".r").innerHTML=calc(m)});
+$("f").onsubmit=async e=>{e.preventDefault();const q=$("q").value.trim();if(!q)return;
+ $("out").innerHTML=`<div class="c mu">Pulling last 10 games and next matchup…</div>`;
+ try{const r=await fetch("/api/analyze?q="+encodeURIComponent(q)),j=await r.json();if(!r.ok)throw new Error(j.error);
+  D=j;S={};MK.forEach(m=>{const v=vals(m[2]),med=[...v].sort((a,b)=>a-b)[Math.floor(v.length/2)]||0,L=D.lines[m[0]];
+   S[m[0]]={line:L?L.line:String(Math.round(med-.5)+.5),o:L?L.over:"-110",u:L?L.under:"-110"}});render()}
+ catch(err){$("out").innerHTML=`<div class="c err">${err.message}</div>`}};
+</script></body></html>
