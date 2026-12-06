@@ -32,22 +32,35 @@ label{font-size:12px;color:var(--mu)}label input{margin-top:3px;padding:7px}
 .meter i{position:absolute;top:-4px;width:4px;height:16px;background:var(--tx);border-radius:2px}
 .lb{display:flex;gap:4px;margin-top:4px}.lb span{flex:1;text-align:center;font-size:10px;line-height:1.2;color:var(--mu)}
 .err{color:var(--un)}
+.gh{font:700 20px "Barlow Condensed",sans-serif;margin:16px 0 6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pk{border:1px solid var(--ln);border-radius:8px;padding:10px 12px;margin-bottom:8px;background:var(--card)}
+.pk b{cursor:pointer;font:700 19px "Barlow Condensed",sans-serif}.pk b:hover{color:var(--ac)}
+.pk .t{font-weight:600;margin:2px 0}.stars{color:var(--ac);letter-spacing:2px;float:right}
+.pk .hl{color:var(--ov);font-weight:600}
+.days{display:flex;gap:8px;margin:8px 0}
+.days button{background:var(--card);color:var(--tx);border:1px solid var(--ln)}.days button[aria-pressed="true"]{background:var(--tx);color:var(--bg)}
+#back{margin-bottom:10px;background:var(--card);color:var(--tx);border:1px solid var(--ln)}
 .foot{color:var(--mu);font-size:12.5px;margin-top:20px;border-top:1px solid var(--ln);padding-top:12px}
 </style></head>
 <body><main>
 <h1>Prop<span>Lab</span> NBA</h1>
 <form id="f"><input id="q" placeholder="Type a player, e.g. Jalen Brunson" autocomplete="off" aria-label="Player name"><button>Analyze</button></form>
+<button id="back" hidden>← Back to picks</button>
+<div id="home"><h2 style="font:700 28px 'Barlow Condensed',sans-serif;margin:6px 0 0">Picks For You</h2>
+<div class="mu">Top 3 props per game, ranked by last-10 hit rate against the book’s line.</div>
+<div class="days" id="days"></div><div id="picks" class="mu">Loading schedule…</div></div>
 <div id="out"></div>
 <p class="foot">Research tool, not a sportsbook. Model: last-10 and last-5 averages, adjusted for how many points the opponent allows, vs your line. Probabilities are estimates, not guarantees. For 21+ only. Play responsibly.</p>
 </main>
 <script>
-const MK=[["PTS","Points","pts"],["REB","Rebounds","reb"],["AST","Assists","ast"],["PRA","Pts + Reb + Ast","pra"],["3PM","3-pointers made","tpm"]];
+const MK=[["PTS","Points","pts"],["REB","Rebounds","reb"],["AST","Assists","ast"],["PRA","Pts + Reb + Ast","pra"],["PA","Pts + Ast","pa"],["PR","Pts + Reb","pr"],["3PM","3-pointers made","tpm"]];
 const cdf=z=>{const t=1/(1+.2316419*Math.abs(z)),d=.3989423*Math.exp(-z*z/2),q=d*t*(.3193815+t*(-.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-q:q};
 const imp=o=>o<0?-o/(-o+100):100/(o+100);
 const $=id=>document.getElementById(id);
 let D=null,S={};
 function mf(){const d=D.oppDef;return d?1+(d.pointsAllowed-d.leagueAvg)/d.leagueAvg*.6:1}
-function vals(key){return D.games.map(g=>key=="pra"?g.pts+g.reb+g.ast:g[key]).reverse()} // oldest -> newest
+const combo=(g,k)=>k=="pra"?g.pts+g.reb+g.ast:k=="pa"?g.pts+g.ast:k=="pr"?g.pts+g.reb:g[k];
+function vals(key){return D.games.map(g=>combo(g,key)).reverse()} // oldest -> newest
 function calc(m){
  const key=m[2],v=vals(key),n=v.length;if(!n)return`<span class="mu">No game log found for this player.${D.debug?" Debug: "+JSON.stringify(D.debug):""}</span>`;
  const s=S[m[0]],L=parseFloat(s.line);if(!isFinite(L))return`<span class="mu">Enter a line.</span>`;
@@ -85,9 +98,36 @@ function render(){
 }
 $("out").addEventListener("input",e=>{const c=e.target.closest(".c[data-k]");if(!c)return;const m=MK.find(x=>x[0]==c.dataset.k);S[m[0]][e.target.dataset.f]=e.target.value;c.querySelector(".b").innerHTML=bars(m);c.querySelector(".r").innerHTML=calc(m)});
 $("f").onsubmit=async e=>{e.preventDefault();const q=$("q").value.trim();if(!q)return;
- $("out").innerHTML=`<div class="c mu">Pulling last 10 games and next matchup…</div>`;
+ $("home").hidden=true;$("back").hidden=false;$("out").innerHTML=`<div class="c mu">Pulling last 10 games and next matchup…</div>`;
  try{const r=await fetch("/api/analyze?q="+encodeURIComponent(q)),j=await r.json();if(!r.ok)throw new Error(j.error);
   D=j;S={};MK.forEach(m=>{const v=vals(m[2]),med=[...v].sort((a,b)=>a-b)[Math.floor(v.length/2)]||0,L=D.lines[m[0]];
    S[m[0]]={line:L?L.line:String(Math.round(med-.5)+.5),o:L?L.over:"-110",u:L?L.under:"-110"}});render()}
  catch(err){$("out").innerHTML=`<div class="c err">${err.message}</div>`}};
+
+// ---- Picks For You ----
+let SL=[],PK={},day=0;
+const dayGames=i=>{const t=new Date();t.setDate(t.getDate()+i);return SL.filter(g=>new Date(g.date).toDateString()==t.toDateString())};
+const tm=d=>new Date(d).toLocaleString([],{weekday:"short",hour:"numeric",minute:"2-digit"});
+const mkt={PTS:"pts",REB:"rebs",AST:"asts",PRA:"pts+rebs+asts",PA:"pts+asts",PR:"pts+rebs","3PM":"threes"};
+function bodyHtml(g){const r=PK[g.id];
+ if(!r)return'<div class="mu">Loading picks…</div>';
+ const tp=(r.teamPicks||[]).map(t=>`<div class="pk"><span class="stars" title="${t.stars} of 5">${"★".repeat(t.stars)}${"☆".repeat(5-t.stars)}</span><b>${t.team} ${t.kind=="Moneyline"?"Moneyline":"Handicap "+(t.line>0?"+":"")+t.line}</b>
+ <div class="t">${t.price>0?"+":""}${t.price} (${t.book})</div>
+ <div class="mu">${t.kind=="Moneyline"?"Won":"Covered this handicap in"} <span class="hl">${t.hit} of the last ${t.n} games</span> (${Math.round(t.hit/t.n*100)}%). Est. EV ${t.ev>0?"+":""}${Math.round(t.ev*100)}%.</div></div>`).join("");
+ const pp=r.picks.map(p=>`<div class="pk"><span class="stars" title="${p.stars} of 5">${"★".repeat(p.stars)}${"☆".repeat(5-p.stars)}</span><b data-p="${p.player}">${p.player} ${p.side=="Over"?"o":"u"}${p.line} ${mkt[p.market]}</b>
+ <div class="t">${p.team} · ${p.price>0?"+":""}${p.price} (${p.book})</div>
+ <div class="mu">This bet hit <span class="hl">${p.hit} out of ${p.n} games</span> with ${Math.round(p.hit/p.n*100)}% hit rate. Est. EV ${p.ev>0?"+":""}${Math.round(p.ev*100)}%.</div></div>`).join("");
+ return tp+pp||`<div class="mu">${r.note||"No strong picks for this game."}${r.debug?" "+JSON.stringify(r.debug):""}</div>`}
+function gameHtml(g){return`<div class="gh"><span>${g.away.abbr} @ ${g.home.abbr}</span><span class="mu">${tm(g.date)}</span></div><div id="g${g.id}">${bodyHtml(g)}</div>`}
+async function fill(gs){let i=0;const w=async()=>{while(i<gs.length){const g=gs[i++];if(PK[g.id])continue;
+ try{const q=new URLSearchParams({home:g.home.id,away:g.away.id,homeName:g.home.name,awayName:g.away.name,homeAbbr:g.home.abbr,awayAbbr:g.away.abbr});PK[g.id]=await(await fetch("/api/picks?"+q)).json()}
+ catch(e){PK[g.id]={picks:[],note:"Couldn’t load."}}
+ const el=$("g"+g.id);if(el)el.innerHTML=bodyHtml(g)}};await Promise.all([w(),w()])}
+function drawHome(){const lab=["Today","Tomorrow"];
+ $("days").innerHTML=lab.map((l,i)=>`<button data-d="${i}" aria-pressed="${i==day}">${l} (${dayGames(i).length})</button>`).join("");
+ const gs=dayGames(day);$("picks").className="";$("picks").innerHTML=gs.length?gs.map(gameHtml).join(""):'<div class="mu">No games scheduled this day.</div>';fill(gs)}
+$("days").onclick=e=>{const d=e.target.dataset.d;if(d==null)return;day=+d;drawHome()};
+$("home").addEventListener("click",e=>{const p=e.target.dataset.p;if(p){$("q").value=p;$("f").requestSubmit()}});
+$("back").onclick=()=>{$("out").innerHTML="";$("home").hidden=false;$("back").hidden=true};
+(async()=>{try{SL=(await(await fetch("/api/slate")).json()).games||[]}catch(e){}day=dayGames(0).length?0:1;drawHome()})();
 </script></body></html>
