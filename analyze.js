@@ -122,9 +122,9 @@ module.exports = async (req, res) => {
         const ev = evs.find((e) => [nick(e.home_team), nick(e.away_team)].includes(nick(nextGame.oppName)) && [nick(e.home_team), nick(e.away_team)].includes(nick(nextGame.teamName)));
         if (!ev) oddsNote = "No odds event found for that game yet.";
         else {
-          const mk = "player_points,player_rebounds,player_assists,player_points_rebounds_assists,player_threes";
+          const mk = "player_points,player_rebounds,player_assists,player_points_rebounds_assists,player_points_assists,player_points_rebounds,player_threes";
           const od = await j(`https://api.the-odds-api.com/v4/sports/basketball_nba/events/${ev.id}/odds?apiKey=${key}&regions=us&markets=${mk}&oddsFormat=american`);
-          const map = { player_points: "PTS", player_rebounds: "REB", player_assists: "AST", player_points_rebounds_assists: "PRA", player_threes: "3PM" };
+          const map = { player_points: "PTS", player_rebounds: "REB", player_assists: "AST", player_points_rebounds_assists: "PRA", player_points_assists: "PA", player_points_rebounds: "PR", player_threes: "3PM" };
           const pref = ["fanduel", "draftkings", "betmgm", "caesars"];
           const books = (od.bookmakers || []).sort((x, y) => (pref.indexOf(x.key) + 99) % 99 - (pref.indexOf(y.key) + 99) % 99);
           for (const b of books)
